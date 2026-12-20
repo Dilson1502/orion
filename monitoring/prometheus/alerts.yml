@@ -1,0 +1,52 @@
+# See their state at http://localhost:9090/alerts. They are not sent anywhere: that would need
+# Alertmanager or a Grafana contact point.
+groups:
+  - name: orion-api
+    rules:
+      - alert: ApiDown
+        # Prometheus records `up` itself, so this works even when the API cannot respond.
+        expr: up{job="orion-api"} == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: Prometheus cannot reach the API.
+
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1m]))
+            / sum(rate(http_server_request_duration_seconds_count[1m])) > 0.05
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: More than 5% of requests are failing with a server error.
+
+      - alert: SlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_request_duration_seconds_bucket[5m]))) > 5
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: 5% of requests take longer than 5 seconds.
+
+      - alert: FeedFailing
+        # Failures without a single success, so one blip that recovers stays quiet. The window
+        # must exceed the 60s cache, but old successes inside it also delay the alert.
+        expr: |
+          sum(increase(orion_feed_fetches_total{outcome!="success"}[2m])) > 0
+            unless sum(increase(orion_feed_fetches_total{outcome="success"}[2m])) > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: Every recent attempt to download the USGS feed has failed.
+
+      - alert: ClientRateLimited
+        # Fires as soon as any client IP goes over its limit, and stays until no request has
+        # been rejected for 5 minutes, one full window. The metric cannot say which IP: find it
+        # in the "Top rate-limited IPs" table, or in Loki: | decision="rejected"
+        expr: sum(increase(orion_ratelimit_decisions_total{decision="rejected"}[5m])) > 0
+        for: 10s
+        labels: { severity: warning }
+        annotations:
+          summary: A client IP is making more requests than the rate limit allows.
+

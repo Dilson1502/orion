@@ -1,0 +1,90 @@
+name: orion
+
+# Ports are bound to 127.0.0.1 so nothing is reachable from your network.
+services:
+  api:
+    build:
+      context: ./api
+      target: runtime
+    environment:
+      FEED_URL: ${FEED_URL:-https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_month.geojson}
+      FEED_CACHE_TTL_SECONDS: ${FEED_CACHE_TTL_SECONDS:-60}
+      LOGS_URL: http://loki:3100/otlp/v1/logs
+      TRACES_URL: http://tempo:4318/v1/traces
+      # Each client IP may make 3 requests to /earthquakes/near-me in 5 minutes.
+      RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-3}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-300}
+      # Requests from your machine all reach the container from Docker's gateway, so every
+      # client would look the same. This lab trusts X-Forwarded-For so that scripts can play
+      # several clients. Never do this unless a proxy you run sets the header.
+      TRUST_FORWARDED_FOR: "true"
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    healthcheck:
+      test: ["CMD", "promtool", "check", "ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  # Stores logs, as Prometheus stores metrics. The image has no shell, so it cannot run a health
+  # check; verify.py asks it directly. The API keeps working if Loki is down.
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    ports: ["127.0.0.1:3100:3100"]
+    restart: unless-stopped
+
+  # Stores traces. Like Loki, the image has no shell for a health check, and the API keeps
+  # working if Tempo is down.
+  tempo:
+    image: grafana/tempo:2.10.11
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    volumes:
+      - ./monitoring/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/var/tempo
+    ports: ["127.0.0.1:3200:3200"]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    environment:
+      # No login to view. Sign in as admin only if you want to experiment with edits.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/orion-api.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health || wget -qO- http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  loki-data:
+  prometheus-data:
+  tempo-data:

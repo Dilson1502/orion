@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 5s # how often numbers are collected; the limit on how "realtime" this is
+  evaluation_interval: 5s # how often alert rules are checked
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: orion-api
+    static_configs:
+      - targets: ["api:8000"]

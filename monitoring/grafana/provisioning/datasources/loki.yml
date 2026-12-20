@@ -1,0 +1,22 @@
+apiVersion: 1
+datasources:
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        # Turns the request_id of a log line into a link that shows only that request.
+        - name: Show this request
+          matcherType: label
+          matcherRegex: request_id
+          urlDisplayLabel: Show this request
+          url: /d/orion-api?var-request_id=$${__value.raw} # $$ stops Grafana expanding it on load
+        # Turns the trace_id of a log line into a link to the whole trace in Tempo.
+        - name: Show trace
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          urlDisplayLabel: Show trace
+          url: $${__value.raw}

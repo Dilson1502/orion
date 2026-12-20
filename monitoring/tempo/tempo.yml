@@ -1,0 +1,27 @@
+# Tempo as a single process that keeps traces on local disk, as Loki does with logs.
+server:
+  http_listen_port: 3200 # Grafana queries traces here
+
+# The API sends spans here with OTLP over HTTP, the same protocol it uses for logs to Loki.
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+# Delete traces after 7 days, the same as metrics and logs.
+compactor:
+  compaction:
+    block_retention: 168h
+
+usage_report:
+  reporting_enabled: false
