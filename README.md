@@ -1,6 +1,6 @@
 # Orion
 
-Orion is a small earthquake API, built to **learn how to instrument a Python service by hand
+Orion is a small API, built to **learn how to instrument a Python service by hand
 with OpenTelemetry**. It answers one question, "which recent earthquakes happened near this
 point?", using the public USGS feed. Every metric, log line and span it produces is written out
 explicitly and explained in comments. You can read exactly how each signal is created, where it
@@ -25,7 +25,7 @@ opposite:
 
 | Layer | Component | Version | Role | Port |
 | --- | --- | --- | --- | --- |
-| API | Python, FastAPI, Uvicorn | 3.13, 0.168.3, 0.58.0 | The earthquake API, one worker | 8000 |
+| API | Python, FastAPI, Uvicorn | 3.13, 0.168.3, 0.58.0 | The API, one worker | 8000 |
 | Instrumentation | OpenTelemetry SDK | 1.46.2 | Metrics, logs and traces, written by hand | |
 | Metrics | Prometheus | 3.17.0 | Collects `/metrics` every 5 seconds | 9090 |
 | Logs | Loki | 3.7.11 | Receives logs over OTLP every second | 3100 |
