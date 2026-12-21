@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime
+from email.message import Message
 
 # Not "localhost": Windows tries IPv6 first, which adds two seconds to every request.
 API = "http://127.0.0.1:8000"
@@ -27,7 +28,7 @@ ABUSER = "203.0.113.99"
 PATH = "/earthquakes/near-me?lat=40.71&lon=-74.01&num_earthquakes=3"
 
 
-def send_request(client, role):
+def send_request(client: str, role: str) -> tuple[int, Message]:
     """Send one request as `client` and print a line of the timeline. Return the response."""
     request = urllib.request.Request(API + PATH, headers={"X-Forwarded-For": client})
     try:
@@ -45,12 +46,12 @@ def send_request(client, role):
     return status, headers
 
 
-def print_section(text):
+def print_section(text: str) -> None:
     """Print a heading in the timeline."""
     print(f"\n--- {text}")
 
 
-def main():
+def main() -> None:
     """Play the incident: normal use, a flood from one client, then normal use again."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--flood", type=int, default=15, help="requests in the flood (15)")
@@ -96,4 +97,6 @@ if __name__ == "__main__":
     try:
         main()
     except (urllib.error.URLError, ConnectionError) as error:
-        raise SystemExit(f"API not reachable: {error}. Start it: docker compose up -d --wait")
+        raise SystemExit(
+            f"API not reachable: {error}. Start it: docker compose up -d --wait"
+        ) from error

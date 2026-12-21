@@ -13,7 +13,7 @@ def titles(response: httpx.Response) -> list[str]:
     return [location["title"] for location in response.json()["locations"]]
 
 
-def test_results_are_sorted_by_distance_from_the_requested_point():
+def test_results_are_sorted_by_distance_from_the_requested_point() -> None:
     with run_api() as client:
         new_york = client.get(NEAR_ME, params={"lat": 40.7128, "lon": -74.0060})
         tokyo = client.get(NEAR_ME, params={"lat": 35.6762, "lon": 139.6503, "num_earthquakes": 2})
@@ -25,7 +25,7 @@ def test_results_are_sorted_by_distance_from_the_requested_point():
     assert titles(tokyo) == ["Tokyo", "New York"]
 
 
-def test_date_window_includes_the_whole_end_day():
+def test_date_window_includes_the_whole_end_day() -> None:
     # The read_metric earthquakes happened on 2023-11-14 at 22:13:20 UTC.
     with run_api() as client:
         same_day = {"start_date": "2023-11-14", "end_date": "2023-11-14"}
@@ -47,7 +47,7 @@ def test_date_window_includes_the_whole_end_day():
         "lat=0&lon=0&start_date=01/01/2024&end_date=2024-01-02",
     ],
 )
-def test_invalid_input_is_rejected_without_calling_usgs(query: str):
+def test_invalid_input_is_rejected_without_calling_usgs(query: str) -> None:
     def must_not_be_called(request: httpx.Request) -> httpx.Response:
         raise AssertionError("USGS should not be called")
 
@@ -55,7 +55,7 @@ def test_invalid_input_is_rejected_without_calling_usgs(query: str):
         assert client.get(f"{NEAR_ME}?{query}").status_code == 422
 
 
-def test_incomplete_features_are_skipped():
+def test_incomplete_features_are_skipped() -> None:
     content = b"""{"features": [
         {"id": "ok", "properties": {"title": null}, "geometry": {"coordinates": [1, 2, 3]}},
         {"id": null, "properties": {}, "geometry": {"coordinates": [1, 2, 3]}},
@@ -68,15 +68,15 @@ def test_incomplete_features_are_skipped():
     assert (quake.title, quake.longitude, quake.latitude) == ("Unknown earthquake", 1, 2)
 
 
-def test_distance_matches_known_distances():
+def test_distance_matches_known_distances() -> None:
     assert measure_distance_km(0, 0, 1, 0) == pytest.approx(111.19, abs=0.01)
     assert measure_distance_km(40.7128, -74.0060, 51.5074, -0.1278) == pytest.approx(5570, abs=10)
 
 
-def test_health_does_not_depend_on_usgs():
+def test_health_does_not_depend_on_usgs() -> None:
     with run_api(lambda request: httpx.Response(500)) as client:
         assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_default_app_is_importable():
+def test_default_app_is_importable() -> None:
     assert real_app.title == "Orion Earthquake API"

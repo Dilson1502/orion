@@ -67,6 +67,8 @@ docker compose down                               # stop (add -v to erase metric
 - Pin exact versions for packages and image tags.
 - Import by full path (`from orion.telemetry.logs import logger`); ruff rejects relative imports.
   Each subpackage has one responsibility; keep a concept in one module rather than splitting it.
+- Type-hint every function argument and return value, tests and scripts included; ruff's `ANN`
+  rules enforce it in `api/`.
 - Name functions with imperative verbs (`find_nearest`, `enforce_rate_limit`). Docstrings start
   with an imperative verb too, and list `Args:`, `Returns:` and `Raises:` when not obvious.
 

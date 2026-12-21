@@ -3,7 +3,7 @@ line-length = 100
 target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "ASYNC", "TID"]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "TID", "ANN"]
 
 # Import by full path (`from orion.telemetry.logs import logger`), never `from .logs import`.
 [tool.ruff.lint.flake8-tidy-imports]

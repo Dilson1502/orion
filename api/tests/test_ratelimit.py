@@ -26,21 +26,21 @@ class Clock:
 # The limiter on its own
 
 
-def test_the_fourth_request_in_a_window_is_rejected():
+def test_the_fourth_request_in_a_window_is_rejected() -> None:
     limiter = FixedWindowLimiter(3, 300, clock=Clock())
     decisions = [limiter.check("a") for _ in range(4)]
     assert [d.allowed for d in decisions] == [True, True, True, False]
     assert [d.remaining for d in decisions] == [2, 1, 0, 0]
 
 
-def test_each_client_has_its_own_window():
+def test_each_client_has_its_own_window() -> None:
     limiter = FixedWindowLimiter(1, 300, clock=Clock())
     assert limiter.check("a").allowed
     assert not limiter.check("a").allowed
     assert limiter.check("b").allowed
 
 
-def test_the_window_ends_and_the_count_starts_again():
+def test_the_window_ends_and_the_count_starts_again() -> None:
     clock = Clock()
     limiter = FixedWindowLimiter(1, 300, clock=clock)
     limiter.check("a")
@@ -52,7 +52,7 @@ def test_the_window_ends_and_the_count_starts_again():
     assert limiter.check("a").allowed
 
 
-def test_count_limited_clients_counts_only_current_rejections():
+def test_count_limited_clients_counts_only_current_rejections() -> None:
     clock = Clock()
     limiter = FixedWindowLimiter(1, 300, clock=clock)
     limiter.check("a")
@@ -63,7 +63,7 @@ def test_count_limited_clients_counts_only_current_rejections():
     assert limiter.count_limited_clients() == 0
 
 
-def test_expired_clients_are_forgotten():
+def test_expired_clients_are_forgotten() -> None:
     clock = Clock()
     limiter = FixedWindowLimiter(1, 300, clock=clock)
     for number in range(100):
@@ -82,7 +82,7 @@ def test_expired_clients_are_forgotten():
         (b"not-an-ip\nERROR fake", True, "172.17.0.1"),  # garbage never reaches logs
     ],
 )
-def test_find_client_address(header, trusted, expected):
+def test_find_client_address(header: bytes, trusted: bool, expected: str) -> None:
     scope = {"headers": [(b"x-forwarded-for", header)], "client": ("172.17.0.1", 5000)}
     assert find_client_address(scope, trusted) == expected
 
@@ -90,7 +90,7 @@ def test_find_client_address(header, trusted, expected):
 # The limiter inside the API
 
 
-def test_rejection_is_counted_logged_and_traced(caplog):
+def test_rejection_is_counted_logged_and_traced(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="uvicorn.error")
     logs, spans = InMemoryLogRecordExporter(), InMemorySpanExporter()
     with run_api(rate_limit=3, log_exporter=logs, span_exporter=spans) as client:

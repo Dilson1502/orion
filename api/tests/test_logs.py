@@ -2,6 +2,7 @@ import logging
 
 import httpx
 import pytest
+from opentelemetry.logs import LogRecord
 from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 
 from tests.support import run_api
@@ -15,11 +16,13 @@ def exporter(caplog: pytest.LogCaptureFixture) -> InMemoryLogRecordExporter:
     return InMemoryLogRecordExporter()
 
 
-def records(exporter: InMemoryLogRecordExporter):
+def records(exporter: InMemoryLogRecordExporter) -> list[LogRecord]:
     return [item.log_record for item in exporter.get_finished_logs()]
 
 
-def test_a_failed_request_and_its_cause_share_a_request_id(exporter):
+def test_a_failed_request_and_its_cause_share_a_request_id(
+    exporter: InMemoryLogRecordExporter,
+) -> None:
     with run_api(lambda request: httpx.Response(503), log_exporter=exporter) as client:
         response = client.get(NEAR_ME, params={"lat": 12.34, "lon": 56.78})
 
@@ -36,14 +39,16 @@ def test_a_failed_request_and_its_cause_share_a_request_id(exporter):
     assert ids == {response.headers["X-Request-ID"]}
 
 
-def test_each_request_gets_its_own_id(exporter):
+def test_each_request_gets_its_own_id(exporter: InMemoryLogRecordExporter) -> None:
     with run_api(log_exporter=exporter) as client:
         ids = {client.get("/nope").headers["X-Request-ID"] for _ in range(3)}
     assert len(ids) == 3
     assert {record.attributes["request_id"] for record in records(exporter)} == ids
 
 
-def test_location_is_not_logged_and_paths_cannot_fake_lines(exporter):
+def test_location_is_not_logged_and_paths_cannot_fake_lines(
+    exporter: InMemoryLogRecordExporter,
+) -> None:
     with run_api(log_exporter=exporter) as client:
         client.get(NEAR_ME, params={"lat": 12.34, "lon": 56.78})
         client.get("/x%0AERROR%20fake")
@@ -51,7 +56,7 @@ def test_location_is_not_logged_and_paths_cannot_fake_lines(exporter):
     assert not any("12.34" in body or "\n" in body for body in bodies)
 
 
-def test_health_and_metrics_are_not_logged(exporter):
+def test_health_and_metrics_are_not_logged(exporter: InMemoryLogRecordExporter) -> None:
     with run_api(log_exporter=exporter) as client:
         client.get("/health")
         client.get("/metrics")

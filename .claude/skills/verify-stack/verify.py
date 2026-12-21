@@ -1,7 +1,7 @@
 """End-to-end check of the running stack. Standard library only.
 
-  python verify.py                 send traffic and check everything
-  python verify.py --traffic 120   only send traffic, for 120 seconds
+python verify.py                 send traffic and check everything
+python verify.py --traffic 120   only send traffic, for 120 seconds
 """
 
 import argparse
@@ -14,7 +14,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from email.message import Message
 from pathlib import Path
+from typing import Any
 
 # Not "localhost": Windows tries IPv6 first, which adds two seconds to every request.
 API = "http://127.0.0.1:8000"
@@ -46,13 +48,13 @@ TRAFFIC = [
 ]
 
 
-def fetch_json(url):
-    """GET a URL and return its JSON body."""
+def fetch_json(url: str) -> dict[str, Any]:
+    """GET a URL and return its JSON body, which is an object for every API used here."""
     with urllib.request.urlopen(url, timeout=15) as response:
         return json.load(response)
 
 
-def send_request(path, client=None):
+def send_request(path: str, client: str | None = None) -> tuple[int, Message]:
     """GET from the API as `client`, by default a new one; return the status and headers."""
     request = urllib.request.Request(
         API + path, headers={"X-Forwarded-For": client or next(_new_clients)}
@@ -64,7 +66,7 @@ def send_request(path, client=None):
         return error.code, error.headers
 
 
-def send_traffic(seconds, abuser=True):
+def send_traffic(seconds: float, abuser: bool = True) -> set[str]:
     """Send a steady mix of requests; return the unexpected responses.
 
     Without the abuser, as with --traffic, the rate-limit panels stay quiet for the lab.
@@ -82,7 +84,7 @@ def send_traffic(seconds, abuser=True):
     return unexpected
 
 
-def fill_in(expression, client_ip=".*"):
+def fill_in(expression: str, client_ip: str = ".*") -> str:
     """Replace the dashboard variables in a query, as Grafana's page does before running it.
 
     By default they are at the dashboard's defaults: every level, request and client.
@@ -101,7 +103,7 @@ def fill_in(expression, client_ip=".*"):
     return expression
 
 
-def check_panel_has_data(datasource, expression, client_ip=".*"):
+def check_panel_has_data(datasource: str, expression: str, client_ip: str = ".*") -> bool:
     """Run one panel query against its datasource; return whether it found anything."""
     expression = fill_in(expression, client_ip)
     if datasource == "loki":
@@ -111,7 +113,7 @@ def check_panel_has_data(datasource, expression, client_ip=".*"):
     return check_prometheus_has_data(expression)
 
 
-def query_loki_metric(expression):
+def query_loki_metric(expression: str) -> list[dict[str, Any]]:
     """Run a LogQL metric query such as count_over_time; return its series."""
     query = urllib.parse.urlencode({"query": expression})
     url = f"{GRAFANA}/api/datasources/proxy/uid/loki/loki/api/v1/query?{query}"
@@ -120,10 +122,12 @@ def query_loki_metric(expression):
     except urllib.error.HTTPError as error:
         if error.code >= 500:
             return []
-        raise SystemExit(f"FAIL  log query rejected ({error.code}): {expression}\n{error.read()}")
+        raise SystemExit(
+            f"FAIL  log query rejected ({error.code}): {expression}\n{error.read()}"
+        ) from error
 
 
-def find_traces(traceql):
+def find_traces(traceql: str) -> list[str]:
     """Search Tempo through Grafana; return the trace IDs found in the last 10 minutes."""
     now = int(time.time())
     parameters = urllib.parse.urlencode({"q": traceql, "start": now - 600, "end": now})
@@ -133,27 +137,31 @@ def find_traces(traceql):
     except urllib.error.HTTPError as error:
         if error.code >= 500:
             return []  # Tempo needs some seconds after starting
-        raise SystemExit(f"FAIL  trace query rejected ({error.code}): {traceql}\n{error.read()}")
+        raise SystemExit(
+            f"FAIL  trace query rejected ({error.code}): {traceql}\n{error.read()}"
+        ) from error
 
 
-def list_clients_in_logs(expression):
+def list_clients_in_logs(expression: str) -> set[str]:
     """Return the client_address of every line a log query returns."""
     query = expression + " | line_format `{{.client_address}}`"
     return set(find_logs(query))
 
 
-def check_prometheus_has_data(expression):
+def check_prometheus_has_data(expression: str) -> bool:
     """Run a Prometheus query through Grafana, as the dashboard does; return whether it has data."""
     query = urllib.parse.urlencode({"query": expression})
     url = f"{GRAFANA}/api/datasources/proxy/uid/prometheus/api/v1/query?{query}"
     try:
         result = fetch_json(url)["data"]["result"]
     except urllib.error.HTTPError as error:
-        raise SystemExit(f"FAIL  query rejected ({error.code}): {expression}\n{error.read()}")
+        raise SystemExit(
+            f"FAIL  query rejected ({error.code}): {expression}\n{error.read()}"
+        ) from error
     return any(not math.isnan(float(series["value"][1])) for series in result)
 
 
-def find_logs(query):
+def find_logs(query: str) -> list[str]:
     """Search Loki through Grafana; return the matching lines from the last 10 minutes."""
     parameters = urllib.parse.urlencode(
         {"query": query, "start": time.time_ns() - 600 * 10**9, "limit": 100}
@@ -164,11 +172,13 @@ def find_logs(query):
     except urllib.error.HTTPError as error:
         if error.code >= 500:
             return []  # Loki needs some seconds after starting
-        raise SystemExit(f"FAIL  log query rejected ({error.code}): {query}\n{error.read()}")
+        raise SystemExit(
+            f"FAIL  log query rejected ({error.code}): {query}\n{error.read()}"
+        ) from error
     return [line for stream in streams if "stream" in stream for _, line in stream["values"]]
 
 
-def find_logs_of_one_request():
+def find_logs_of_one_request() -> bool:
     """Make a request, then look its log up by the ID it returned."""
     _, headers = send_request(TRAFFIC[0][0])
     request_id = headers["X-Request-ID"]
@@ -181,7 +191,7 @@ def find_logs_of_one_request():
     return False
 
 
-def probe_rate_limit():
+def probe_rate_limit() -> tuple[bool, list[int], str]:
     """Send 4 requests as a new client; return whether only the 4th was refused."""
     client = f"198.18.{random.randrange(256)}.{random.randrange(1, 255)}"
     responses = [send_request(TRAFFIC[0][0], client) for _ in range(4)]
@@ -191,7 +201,7 @@ def probe_rate_limit():
     return good, statuses, headers["X-Request-ID"]
 
 
-def trace_rejection(request_id):
+def trace_rejection(request_id: str) -> tuple[bool, str]:
     """Find the rejection's log by request ID, then the trace that log points to."""
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
@@ -216,10 +226,10 @@ def trace_rejection(request_id):
     return False, "rejection log or its trace not found"
 
 
-def verify_stack():
+def verify_stack() -> bool:
     failures = []
 
-    def check(name, passed, detail=""):
+    def check(name: str, passed: object, detail: object = "") -> None:
         print(f"{'ok  ' if passed else 'FAIL'}  {name}{'' if passed else f': {detail}'}")
         if not passed:
             failures.append(name)
@@ -237,7 +247,9 @@ def verify_stack():
 
     groups = fetch_json(f"{PROMETHEUS}/api/v1/rules")["data"]["groups"]
     rules = [rule for group in groups for rule in group["rules"]]
-    broken = [f"{rule['name']} {rule.get('lastError')}" for rule in rules if rule["health"] == "err"]
+    broken = [
+        f"{rule['name']} {rule.get('lastError')}" for rule in rules if rule["health"] == "err"
+    ]
     check(f"Alert rules load ({len(rules)})", rules and not broken, broken or "no rules")
 
     dashboard = fetch_json(f"{GRAFANA}/api/dashboards/uid/{DASHBOARD}")["dashboard"]

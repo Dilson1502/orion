@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import httpx
 import pytest
 
@@ -8,7 +10,7 @@ QUERY = {"lat": 0, "lon": 0}
 REQUESTS = "http_server_request_duration_seconds_count"
 
 
-def test_requests_are_measured_by_route_and_status():
+def test_requests_are_measured_by_route_and_status() -> None:
     with run_api() as client:
         client.get(NEAR_ME, params=QUERY)
         client.get(NEAR_ME, params={"lat": 91, "lon": 0})
@@ -19,7 +21,7 @@ def test_requests_are_measured_by_route_and_status():
         assert read_metric(client, REQUESTS) == 2, "a request was counted twice"
 
 
-def test_crashes_count_as_500_and_are_no_longer_active():
+def test_crashes_count_as_500_and_are_no_longer_active() -> None:
     with run_api() as client:
         assert client.get("/boom/one").status_code == 500
         assert client.get("/boom/two").status_code == 500
@@ -30,7 +32,7 @@ def test_crashes_count_as_500_and_are_no_longer_active():
         assert read_metric(client, "http_server_active_requests") == 0
 
 
-def test_unknown_paths_and_methods_do_not_create_labels():
+def test_unknown_paths_and_methods_do_not_create_labels() -> None:
     with run_api() as client:
         client.get("/wp-admin")
         client.get("/.git/config")
@@ -43,7 +45,7 @@ def test_unknown_paths_and_methods_do_not_create_labels():
     assert "HACK" not in exposed
 
 
-def test_metrics_and_health_are_not_counted():
+def test_metrics_and_health_are_not_counted() -> None:
     with run_api() as client:
         client.get("/health")
         client.get("/metrics")
@@ -55,7 +57,7 @@ def test_metrics_and_health_are_not_counted():
     assert 'orion_feed_fetches_total{outcome="timeout"} 0.0' in response.text
 
 
-def test_cache_hits_and_misses():
+def test_cache_hits_and_misses() -> None:
     with run_api() as client:
         for _ in range(3):
             client.get(NEAR_ME, params=QUERY)
@@ -66,14 +68,17 @@ def test_cache_hits_and_misses():
         assert read_metric(client, "orion_feed_last_success_time_seconds") > 0
 
 
-def test_expired_cache_is_fetched_again():
+def test_expired_cache_is_fetched_again() -> None:
     with run_api(ttl=0) as client:
         client.get(NEAR_ME, params=QUERY)
         client.get(NEAR_ME, params=QUERY)
         assert read_metric(client, "orion_feed_fetches_total", outcome="success") == 2
 
 
-def raises(error: type[httpx.RequestError]):
+Handler = Callable[[httpx.Request], httpx.Response]
+
+
+def raises(error: type[httpx.RequestError]) -> Handler:
     def handler(request: httpx.Request) -> httpx.Response:
         raise error("simulated", request=request)
 
@@ -90,7 +95,9 @@ def raises(error: type[httpx.RequestError]):
         (lambda request: httpx.Response(200, json=[]), "invalid_data"),
     ],
 )
-def test_feed_failures_return_502_with_their_outcome_and_are_not_cached(handler, outcome):
+def test_feed_failures_return_502_with_their_outcome_and_are_not_cached(
+    handler: Handler, outcome: str
+) -> None:
     responses = [handler, serve_feed]
     with run_api(lambda request: responses.pop(0)(request)) as client:
         assert client.get(NEAR_ME, params=QUERY).status_code == 502

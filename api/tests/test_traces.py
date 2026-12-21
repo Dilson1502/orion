@@ -8,7 +8,7 @@ NEAR_ME = "/earthquakes/near-me"
 QUERY = {"lat": 0, "lon": 0}
 
 
-def test_an_allowed_request_traces_the_feed():
+def test_an_allowed_request_traces_the_feed() -> None:
     spans = InMemorySpanExporter()
     with run_api(span_exporter=spans) as client:
         client.get(NEAR_ME, params=QUERY)
@@ -20,7 +20,7 @@ def test_an_allowed_request_traces_the_feed():
     assert "url.query" not in names[f"GET {NEAR_ME}"].attributes
 
 
-def test_feed_failure_is_marked_on_its_span():
+def test_feed_failure_is_marked_on_its_span() -> None:
     spans = InMemorySpanExporter()
     with run_api(lambda request: httpx.Response(503), span_exporter=spans) as client:
         assert client.get(NEAR_ME, params=QUERY).status_code == 502
@@ -32,7 +32,7 @@ def test_feed_failure_is_marked_on_its_span():
     assert names[f"GET {NEAR_ME}"].status.status_code == StatusCode.ERROR
 
 
-def test_crash_is_recorded_on_the_server_span():
+def test_crash_is_recorded_on_the_server_span() -> None:
     spans = InMemorySpanExporter()
     with run_api(span_exporter=spans) as client:
         client.get("/boom/x")
