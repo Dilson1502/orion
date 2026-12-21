@@ -33,11 +33,61 @@ opposite:
 | Dashboards | Grafana | 13.4.0 | One dashboard for all three, plus alerts | 3000 |
 | Runtime | Docker Compose | | Runs everything, ports bound to localhost | |
 
+### How the signals flow
+
+```mermaid
+flowchart LR
+    client(["Client<br/>browser · curl · lab"])
+    usgs[("USGS feed")]
+
+    subgraph api["API · FastAPI :8000"]
+        app["Orion code<br/>middleware · rate limit · feed"]
+        meter["MeterProvider<br/>keeps running totals"]
+        logp["LoggerProvider<br/>batches log lines"]
+        tracep["TracerProvider<br/>batches spans"]
+        endpoint["GET /metrics<br/>Prometheus format"]
+        logx["OTLPLogExporter<br/>every 1 s"]
+        tracex["OTLPSpanExporter<br/>every 1 s"]
+    end
+
+    prom[("Prometheus :9090<br/>metrics · alert rules")]
+    loki[("Loki :3100<br/>logs")]
+    tempo[("Tempo :3200<br/>traces")]
+    grafana["Grafana :3000<br/>one dashboard"]
+    you(["You"])
+
+    client -- "HTTP request" --> app
+    app -. "response<br/>+ X-Request-ID" .-> client
+    app -- "on cache miss" --> usgs
+
+    app -- "metrics" --> meter --> endpoint
+    app -- "logs" --> logp --> logx
+    app -- "spans" --> tracep --> tracex
+
+    endpoint -- "① PULL<br/>scraped every 5 s" --> prom
+    logx -- "② PUSH<br/>OTLP/HTTP" --> loki
+    tracex -- "③ PUSH<br/>OTLP/HTTP" --> tempo
+
+    prom -- "PromQL" --> grafana
+    loki -- "LogQL" --> grafana
+    tempo -- "TraceQL" --> grafana
+    grafana --> you
 ```
-                       metrics (pull)   Prometheus :9090
-USGS feed <-- API  ------------------<  logs (push)    Loki :3100   >--- Grafana :3000
-              :8000                     traces (push)  Tempo :3200
-```
+
+Every request is recorded three ways, inside the API process, by the OpenTelemetry SDK:
+
+1. **Metrics are pulled.** Code adds to counters and histograms; the `MeterProvider` only keeps
+   running totals in memory. Every 5 seconds Prometheus calls `GET /metrics` and stores what it
+   reads. If Prometheus is down, nothing is lost but history: the totals keep growing.
+2. **Logs are pushed.** Each `logger.info(...)` line, with its request ID, is batched and sent to
+   Loki over OTLP/HTTP about once a second, in the background, so requests never wait for Loki.
+3. **Traces are pushed.** Each step of a request is a span; finished spans are batched and sent to
+   Tempo the same way. A request that never reaches the feed simply has fewer spans.
+
+Grafana queries all three with their own language: PromQL, LogQL and TraceQL. They share
+`service.name="orion-api"`, and every log line carries the `trace_id` of the span open when it was
+written, so the dashboard can jump from a chart to a log line to its trace. The response also
+carries an `X-Request-ID` header, which finds that request's logs.
 
 ## Run it
 
