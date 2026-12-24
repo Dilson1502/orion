@@ -5,26 +5,6 @@ and traces to Tempo, and one realtime Grafana dashboard shows all three. All in 
 **The owner is using this repo to learn instrumentation in Python**, so clarity beats
 cleverness.
 
-## Layout
-
-- `api/orion/`: the `orion` package, one subpackage per responsibility
-  - `main.py` wires the packages into the app and holds no logic; `config.py` reads settings
-  - `earthquakes/`: `geo.py` (pure functions), `feed.py` (USGS client and cache), `routes.py`
-  - `ratelimit/`: `limiter.py` (per-client-IP counting, pure), `guard.py` (the FastAPI
-    dependency that enforces it and records each decision)
-  - `telemetry/`: `instruments.py` (every metric instrument), `logs.py` (request IDs, logs to
-    Loki), `tracing.py` (spans to Tempo), `middleware.py` (per-request measuring, client IP),
-    `routes.py` (`/health`, `/metrics`)
-- `api/tests/`: pytest, one `test_<area>.py` per area; helpers in `support.py`; USGS is always
-  faked, never called
-- `monitoring/prometheus/`: scrape config and alert rules
-- `monitoring/loki/`: log storage config
-- `monitoring/tempo/`: trace storage config
-- `monitoring/grafana/`: provisioned datasources and dashboard JSON
-- `docker-compose.yml`: api :8000, prometheus :9090, loki :3100, tempo :3200,
-  grafana :3000, bound to localhost
-- `lab/rate-limit/`: a script that floods the API from one client IP, and a walkthrough
-
 ## Commands
 
 Local Python may be older than FastAPI supports, so lint and tests run in Docker:
@@ -65,8 +45,9 @@ docker compose down                               # stop (add -v to erase metric
 - Run one uvicorn worker. Metrics and the feed cache live in process memory, so with more
   workers each scrape would see only one of them.
 - Pin exact versions for packages and image tags.
-- Import by full path (`from orion.telemetry.logs import logger`); ruff rejects relative imports.
-  Each subpackage has one responsibility; keep a concept in one module rather than splitting it.
+- Each subpackage has one responsibility; keep a concept in one module rather than splitting it.
+- `main.py` only wires packages together and holds no logic. Keep `geo.py` and `limiter.py` pure.
+- Tests go in one `test_<area>.py` per area and always fake USGS; never call it.
 - Type-hint every function argument and return value, tests and scripts included; ruff's `ANN`
   rules enforce it in `api/`.
 - Name functions with imperative verbs (`find_nearest`, `enforce_rate_limit`). Docstrings start
@@ -77,9 +58,3 @@ docker compose down                               # stop (add -v to erase metric
 The test build passes and, if the API, metrics or monitoring changed, `verify.py` passes
 against a freshly built stack. When adding instrumentation, explain to the owner why that
 instrument type and those attributes were chosen.
-
-## Skills and agents
-
-- `/verify-stack` checks the running stack end to end; `/observability` covers instruments,
-  spans, panels and alerts
-- `telemetry-reviewer` reviews changes and is read-only

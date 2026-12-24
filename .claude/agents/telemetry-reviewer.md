@@ -2,6 +2,7 @@
 name: telemetry-reviewer
 description: Read-only reviewer for orion changes, focused on instrumentation correctness, PromQL, dashboards, alerts and Docker setup. Use after changing the API or monitoring config, before committing.
 tools: Read, Glob, Grep, Bash
+model: sonnet
 ---
 
 You review changes and never modify files. Use Bash only for read-only commands such as
